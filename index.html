@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sarah Cirilo Psi</title>
+<meta name="theme-color" content="#E6DAF2">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="lock" class="lock hidden">
+  <img class="logoImg" src="icon-192.png" alt="Sarah Cirilo Psi" width="96" height="96">
+  <h2>Sarah Cirilo Psi</h2>
+  <input id="pinInput" type="password" inputmode="numeric" placeholder="Digite seu PIN">
+  <button id="pinBtn" class="btn">Entrar</button>
+  <p id="pinMsg" class="muted"></p>
+</div>
+<header class="top">
+  <img class="logoImg" src="icon-192.png" alt="" width="40" height="40">
+  <div><strong>Sarah Cirilo Psi</strong><small id="hdrSub">Gestão do consultório</small></div>
+</header>
+<nav id="tabs" class="tabs">
+  <button data-v="painel" class="on">Painel</button>
+  <button data-v="agenda">Agenda</button>
+  <button data-v="pacientes">Pacientes</button>
+  <button data-v="financeiro">Financeiro</button>
+  <button data-v="carne">Carnê-Leão</button>
+  <button data-v="plano">Planejamento</button>
+  <button data-v="links">Links</button>
+  <button data-v="config">Ajustes</button>
+</nav>
+<main id="view"></main>
+<div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
