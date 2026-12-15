@@ -1,4 +1,4 @@
-/* Sarah Cirilo Psi — gestão do consultório. Todos os dados ficam só neste aparelho (localStorage). */
+/* Sarah Cirilo Psi — gestão do consultório. Dados no aparelho (localStorage) e, se ativada, sincronização criptografada no Google Drive da própria Sarah. */
 'use strict';
 const KEY = 'scpsi_v1';
 const MOEDAS = ['BRL','USD','EUR','GBP','JPY','CAD','AUD','CHF','CNY'];
@@ -21,7 +21,26 @@ let D = load();
 let VIEW = 'painel', WEEK0 = mondayOf(new Date());
 
 function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d) return Object.assign(structuredClone(DEF), d, {config:Object.assign({},DEF.config,d.config), plano:Object.assign({},DEF.plano,d.plano)}); }catch(e){} return structuredClone(DEF); }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ alert('Memória do aparelho cheia. Faça um backup e apague dados antigos.'); } }
+const COLS=['pacientes','sessoes','despesas'];
+let SNAP=null;
+function snapOf(d){ const m={}; COLS.forEach(k=>(d[k]||[]).forEach(x=>m[k+':'+x.id]=JSON.stringify(Object.assign({},x,{upd:0})))); m._cfg=JSON.stringify([d.config,d.plano]); return m; }
+function stamp(){ /* marca alterações e exclusões para a sincronização */
+  const now=Date.now(); if(!SNAP) SNAP=snapOf(load()); D._del=D._del||{};
+  COLS.forEach(k=>(D[k]||[]).forEach(x=>{ if(SNAP[k+':'+x.id]!==JSON.stringify(Object.assign({},x,{upd:0}))) x.upd=now; }));
+  const cur=new Set(); COLS.forEach(k=>(D[k]||[]).forEach(x=>cur.add(k+':'+x.id)));
+  Object.keys(SNAP).forEach(k=>{ if(k!=='_cfg' && !cur.has(k)) D._del[k]=now; });
+  if(SNAP._cfg!==JSON.stringify([D.config,D.plano])) D._cfgTs=now;
+  SNAP=snapOf(D); }
+function save(skipSync){ try{ stamp(); localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ alert('Memória do aparelho cheia. Faça um backup e apague dados antigos.'); } if(!skipSync && typeof SYNC!=='undefined' && SYNC.on()) SYNC.schedule(runSync); }
+function mergeData(a,b){ const out=Object.assign({},a,b); const del=Object.assign({},a._del||{},b._del||{});
+  COLS.forEach(k=>{ const m=new Map(); [...(a[k]||[]),...(b[k]||[])].forEach(x=>{ const o=m.get(x.id); if(!o||(x.upd||0)>=(o.upd||0)) m.set(x.id,x); });
+    out[k]=[...m.values()].filter(x=>!(del[k+':'+x.id] && del[k+':'+x.id]>=(x.upd||0))); });
+  const newer=(b._cfgTs||0)>=(a._cfgTs||0)?b:a; out.config=newer.config; out.plano=newer.plano; out._cfgTs=Math.max(a._cfgTs||0,b._cfgTs||0);
+  out.rates=Object.assign({},a.rates||{},b.rates||{}); out._del=del; return out; }
+let SYNCING=false;
+async function runSync(manual){ if(SYNCING) return; if(!SYNC.hasPass()){ if(manual) toast('Digite a senha da sincronização em Ajustes.'); return; }
+  SYNCING=true; try{ stamp(); const m=await SYNC.syncNow(D); D=Object.assign(structuredClone(DEF),m); SNAP=snapOf(D); localStorage.setItem(KEY,JSON.stringify(D)); applyLogo(); if(manual||VIEW==='config') render(); if(manual) toast('Sincronizado.'); }
+  catch(e){ if(manual) toast('Não sincronizou: '+e.message); } finally{ SYNCING=false; } }
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -229,7 +248,8 @@ function config(){
   <div><label>Duração padrão da sessão (min)</label><input id="cf_duracao" value="${esc(c.duracao)}"></div></div><button class="btn" data-act="saveCfg" style="margin-top:10px">Salvar</button></div>
   <div class="card"><h3 style="margin-top:0">Logo</h3><div class="row"><img class="logoImg" src="${c.logo||'icon-192.png'}" width="72" height="72" style="border-radius:14px"><label class="btn alt" style="margin:0;color:var(--plum)">Trocar logo<input type="file" accept="image/*" id="logoFile" style="display:none"></label><button class="btn sm alt" data-act="logoPadrao">Voltar ao logo padrão</button></div></div>
   <div class="card"><h3 style="margin-top:0">Senha (PIN) do app</h3><p class="muted">${c.pinHash?'PIN ativo.':'Sem PIN. Recomendado, pois o app guarda dados de pacientes.'}</p><div class="row"><input id="cf_pin" type="password" inputmode="numeric" placeholder="Novo PIN (4 a 8 números)" style="max-width:220px"><button class="btn sm" data-act="setPin">${c.pinHash?'Trocar PIN':'Criar PIN'}</button>${c.pinHash?'<button class="btn sm alt" data-act="delPin">Remover PIN</button>':''}</div></div>
-  <div class="card"><h3 style="margin-top:0">Backup</h3><p class="muted">Os dados ficam só neste aparelho, por sigilo. Baixe um backup toda semana e guarde em local seguro (por exemplo, seu Google Drive). Para usar em outro aparelho, restaure o backup lá.</p>
+  <div class="card"><h3 style="margin-top:0">Sincronizar celular e notebook</h3>${!SYNC.configured()?'<p class="muted">Sincronização ainda não configurada.</p>':SYNC.on()?`<p class="muted">Ativa. Os dados vão criptografados para uma pasta oculta do seu Google Drive. Última: ${SYNC.last()?new Date(SYNC.last()).toLocaleString('pt-BR'):'nunca'}.</p>${SYNC.hasPass()?'':'<label>Senha da sincronização<input type="password" id="sy_pass"></label><button class="btn sm" data-act="syPass">Desbloquear</button> '}<div class="row"><button class="btn" data-act="syNow">Sincronizar agora</button><button class="btn sm danger" data-act="syOff">Desligar neste aparelho</button></div>`:`<p class="muted">Use a mesma conta Google e a mesma senha no celular e no notebook. Sem essa senha ninguém lê os dados, nem o Google. Guarde-a bem: se esquecer, os dados da nuvem não podem ser recuperados.</p><label>Conta Google<input type="email" id="sy_email" value="${esc(localStorage.getItem('scp_sync_email')||'sarahernandesfigueiredo@gmail.com')}"></label><label>Senha da sincronização (mín. 8)<input type="password" id="sy_pass"></label><button class="btn" data-act="syOn">Ativar</button>`}</div>
+  <div class="card"><h3 style="margin-top:0">Backup</h3><p class="muted">Baixe também um backup toda semana e guarde em local seguro (por exemplo, seu Google Drive). Para usar em outro aparelho, restaure o backup lá.</p>
   <div class="row"><button class="btn" data-act="backup">Baixar backup</button><label class="btn alt" style="margin:0;color:var(--plum)">Restaurar backup<input type="file" accept=".json,application/json" id="restFile" style="display:none"></label><button class="btn sm danger" data-act="apagarTudo">Apagar tudo</button></div></div>
   <p class="muted">Sarah Cirilo Psi · versão 1.0</p>`;
 }
@@ -343,6 +363,10 @@ const ACT = {
   logoPadrao:()=>{ D.config.logo=''; save(); applyLogo(); render(); },
   setPin:async()=>{ const v=val('cf_pin'); if(!/^\d{4,8}$/.test(v)) return toast('Use de 4 a 8 números.'); D.config.pinHash=await sha(v); save(); render(); toast('PIN salvo.'); },
   delPin:()=>{ if(confirm('Remover o PIN?')){ D.config.pinHash=''; save(); render(); } },
+  syOn:async()=>{ const e=val('sy_email'), p=val('sy_pass'); if(String(p).length<8) return toast('Senha com pelo menos 8 caracteres.'); try{ await SYNC.connect(e,p); await runSync(true); }catch(err){ toast(err.message); } render(); },
+  syPass:async()=>{ SYNC.setPass(val('sy_pass')); await runSync(true); },
+  syNow:()=>runSync(true),
+  syOff:()=>{ if(confirm('Desligar a sincronização neste aparelho? Os dados continuam aqui.')){ SYNC.disconnect(); render(); } },
   backup:()=>download('backup-sarah-cirilo-psi-'+today()+'.json', JSON.stringify(D), 'application/json'),
   apagarTudo:()=>{ if(confirm('Apagar TODOS os dados deste aparelho? Faça um backup antes.') && confirm('Tem certeza?')){ localStorage.removeItem(KEY); D=structuredClone(DEF); render(); } }
 };
@@ -350,8 +374,10 @@ async function loadTaxaPlano(){ const m=D.plano.moeda; if(m==='BRL'){ plano.taxa
 document.addEventListener('change', e=>{
   if(e.target.id==='logoFile' && e.target.files[0]){ const f=e.target.files[0]; const img=new Image(); const rd=new FileReader();
     rd.onload=()=>{ img.onload=()=>{ const c=document.createElement('canvas'); c.width=c.height=256; const x=c.getContext('2d'); const s=Math.min(img.width,img.height); x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256); D.config.logo=c.toDataURL('image/png'); save(); applyLogo(); render(); toast('Logo trocado.'); }; img.src=rd.result; }; rd.readAsDataURL(f); }
-  if(e.target.id==='restFile' && e.target.files[0]){ const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!d.pacientes) throw 0; if(confirm('Substituir os dados deste aparelho pelo backup?')){ localStorage.setItem(KEY, JSON.stringify(d)); D=load(); applyLogo(); render(); toast('Backup restaurado.'); } }catch(err){ toast('Arquivo de backup inválido.'); } }; rd.readAsText(e.target.files[0]); }
+  if(e.target.id==='restFile' && e.target.files[0]){ const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!d.pacientes) throw 0; if(confirm('Substituir os dados deste aparelho pelo backup?')){ localStorage.setItem(KEY, JSON.stringify(d)); D=load(); SNAP=null; save(); applyLogo(); render(); toast('Backup restaurado.'); } }catch(err){ toast('Arquivo de backup inválido.'); } }; rd.readAsText(e.target.files[0]); }
 });
 const _go=go; go=function(v){ _go(v); if(v==='plano' && plano.taxa==null) loadTaxaPlano(); };
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 applyLogo(); lockIfNeeded(); render();
+if(typeof SYNC!=='undefined' && SYNC.on() && SYNC.hasPass()) runSync();
+window.addEventListener('focus',()=>{ if(SYNC.on()&&SYNC.hasPass()) runSync(); });
