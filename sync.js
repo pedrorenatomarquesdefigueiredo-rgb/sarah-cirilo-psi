@@ -90,7 +90,19 @@ const SYNC = (()=>{
     if(remoteTxt){ try{ await open(remoteTxt, password); }catch(e){ sessionStorage.removeItem('scp_sync_pass'); throw new Error('Senha da sincronização incorreta'); } }
     localStorage.setItem('scp_sync_on','1');
   }
+  /* Esqueceu a senha: apaga a cópia trancada no Drive e recomeça com senha nova, a partir dos dados deste aparelho. */
+  async function reset(email, password, local){
+    localStorage.setItem('scp_sync_email', email||'');
+    await getToken(true);
+    const id = await findFile();
+    if(id){ await api('https://www.googleapis.com/drive/v3/files/'+id, {method:'DELETE'}); fileId=null; }
+    sessionStorage.setItem('scp_sync_pass', password);
+    await upload(await seal(local, password));
+    localStorage.setItem('scp_sync_on','1'); localStorage.setItem('scp_sync_last', new Date().toISOString());
+  }
+  /* Prova de que é a conta Google da Sarah: o arquivo do app só existe na pasta oculta do Drive dela. */
+  async function proveOwner(){ await getToken(true); fileId=null; return !!(await findFile()); }
   function disconnect(){ localStorage.removeItem('scp_sync_on'); sessionStorage.removeItem('scp_sync_pass'); token=null; fileId=null; if(token && window.google) google.accounts.oauth2.revoke(token); }
   function schedule(fn){ clearTimeout(timer); timer = setTimeout(fn, 4000); }
-  return {connect, disconnect, syncNow, schedule, on:()=>localStorage.getItem('scp_sync_on')==='1', hasPass:()=>!!pass(), setPass:p=>sessionStorage.setItem('scp_sync_pass',p), last:()=>localStorage.getItem('scp_sync_last'), configured:()=>!!CLIENT_ID};
+  return {connect, reset, proveOwner, disconnect, syncNow, schedule, on:()=>localStorage.getItem('scp_sync_on')==='1', hasPass:()=>!!pass(), setPass:p=>sessionStorage.setItem('scp_sync_pass',p), last:()=>localStorage.getItem('scp_sync_last'), configured:()=>!!CLIENT_ID};
 })();
