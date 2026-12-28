@@ -50,3 +50,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}
 .slot.s{background:var(--lav)}.slot.a{background:var(--sage)}.slot.l{background:#FFF3DC}
 .links a{display:block;margin:6px 0}
 .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--sage2)}
+/* v1.3 olho nas senhas */
+.pwwrap{position:relative;display:inline-block;max-width:100%}
+.pwwrap input{padding-right:42px !important;width:100%}
+.pwwrap .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:18px;cursor:pointer;padding:4px 6px;line-height:1;box-shadow:none}

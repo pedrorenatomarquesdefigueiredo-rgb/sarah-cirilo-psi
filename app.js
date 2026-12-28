@@ -159,7 +159,7 @@ function pacientes(){
   const q=(pacientes.q||'').toLowerCase(); const list=D.pacientes.filter(p=>!q||p.nome.toLowerCase().includes(q)).sort((a,b)=>a.nome.localeCompare(b.nome));
   return `<div class="row between"><h2>Pacientes</h2><button class="btn" data-act="newPac">+ Novo paciente</button></div>
   <input id="pq" placeholder="Buscar paciente" value="${esc(pacientes.q||'')}" oninput="pacientes.q=this.value;render();this.focus&&setTimeout(()=>{const e=document.getElementById('pq');e.focus();e.setSelectionRange(e.value.length,e.value.length)},0)">
-  <div class="card" style="margin-top:10px">${list.length?list.map(p=>`<div class="item row between"><div><b>${esc(p.nome)}</b> <span class="tag ${p.status==='alta'?'no':'ok'}">${esc(p.status||'ativo')}</span><div class="muted">${esc(p.pais||'')} · ${cur(num(p.valor),p.moeda)} por sessão · ${esc(p.plataforma||'')}</div></div>
+  <div class="card" style="margin-top:10px">${list.length?list.map(p=>`<div class="item row between"><div><b>${esc(p.nome)}</b> <span class="tag ${p.status==='alta'?'no':(p.status==='avulso'?'wa':'ok')}">${esc(p.status||'ativo')}</span><div class="muted">${esc(p.pais||'')} · ${cur(num(p.valor),p.moeda)} por sessão · ${esc(p.plataforma||'')}</div></div>
   <div class="row"><button class="btn sm alt" data-act="verPac" data-id="${p.id}">Ficha</button><button class="btn sm" data-act="editPac" data-id="${p.id}">Editar</button></div></div>`).join(''):'<p class="muted">Nenhum paciente ainda.</p>'}</div>`;
 }
 function financeiro(){
@@ -269,7 +269,7 @@ function pacForm(p){
   <div><label>Frequência</label><select id="p_freq">${opts(['Semanal','Quinzenal','Mensal','Avulsa'],p.frequencia)}</select></div><div><label>Plataforma</label><select id="p_plat">${opts(PLATAFORMAS,p.plataforma)}</select></div>
   <div style="grid-column:1/-1"><label>Link fixo da sala (Meet, Zoom ou Teams)</label><input id="p_link" value="${esc(p.link)}" placeholder="https://..."></div>
   <div><label>Encaminhado por</label><input id="p_enc" value="${esc(p.encaminhado)}"></div><div><label>Motivo do encaminhamento</label><input id="p_encMot" value="${esc(p.encMotivo)}"></div>
-  <div><label>Contato de emergência</label><input id="p_emerg" value="${esc(p.emerg)}"></div><div><label>Situação</label><select id="p_status">${opts(['ativo','pausa','alta'],p.status)}</select></div></div>
+  <div><label>Contato de emergência</label><input id="p_emerg" value="${esc(p.emerg)}"></div><div><label>Situação</label><select id="p_status">${opts(['ativo','pausa','alta','avulso'],p.status)}</select></div></div>
   <p class="muted" id="p_conv"></p>
   <h3>Anamnese</h3>${A.map(x=>`<label>${x[1]}</label><textarea id="a_${x[0]}">${esc(a[x[0]])}</textarea>`).join('')}
   <div class="row" style="margin-top:12px"><button class="btn" id="p_save">Salvar</button><button class="btn alt" onclick="closeModal()">Cancelar</button>${p.id?'<button class="btn danger" id="p_del">Excluir</button>':''}</div>`);
@@ -292,10 +292,10 @@ function verPac(id){
 }
 function sessForm(s, pacId){
   const novo=!s; s=s||{data:today(),hora:'08:00',status:'agendada',pacienteId:pacId||(D.pacientes[0]||{}).id};
-  if(!D.pacientes.length) return toast('Cadastre um paciente primeiro.');
   const p0=pac(s.pacienteId);
   openModal(`<h2>${novo?'Nova sessão':'Sessão'}</h2><div class="f2">
-  <div style="grid-column:1/-1"><label>Paciente</label><select id="s_pac">${D.pacientes.filter(p=>p.status!=='alta'||p.id===s.pacienteId).map(p=>`<option value="${p.id}" ${p.id===s.pacienteId?'selected':''}>${esc(p.nome)}</option>`).join('')}</select></div>
+  <div style="grid-column:1/-1"><label>Paciente</label><select id="s_pac">${novo?'<option value="__avulso">+ Sessão avulsa / triagem (digitar nome)</option>':''}${D.pacientes.filter(p=>p.status!=='alta'||p.id===s.pacienteId).map(p=>`<option value="${p.id}" ${p.id===s.pacienteId?'selected':''}>${esc(p.nome)}</option>`).join('')}</select></div>
+  ${novo?`<div id="s_avBox" class="hidden" style="grid-column:1/-1"><div class="f2"><div><label>Nome (avulso)</label><input id="s_avNome" placeholder="Ex.: Agnes"></div><div><label>WhatsApp (opcional)</label><input id="s_avWhats"></div></div><p class="muted">Fica salva como paciente "avulso". Se ela continuar, é só mudar a situação para "ativo" na ficha.</p></div>`:''}
   <div><label>Data</label><input id="s_data" type="date" value="${esc(s.data)}"></div><div><label>Horário (Brasília)</label><input id="s_hora" type="time" value="${esc(s.hora)}"></div>
   <div><label>Duração (min)</label><input id="s_dur" value="${esc(s.dur||D.config.duracao)}"></div><div><label>Situação</label><select id="s_status">${opts(['agendada','realizada','falta','cancelada'],s.status)}</select></div>
   <div style="grid-column:1/-1"><label>Link da sala (vazio usa o da ficha)</label><input id="s_link" value="${esc(s.link)}" placeholder="${esc(p0.link||'https://...')}"></div>
@@ -306,11 +306,18 @@ function sessForm(s, pacId){
   <div><label>Forma</label><select id="s_forma">${opts(FORMAS,s.forma||'Pix')}</select></div><div><label><input type="checkbox" id="s_recibo" ${s.recibo?'checked':''} style="width:auto"> Recibo Receita Saúde emitido</label></div></div>
   <p class="muted" id="s_conv"></p>
   <div class="row" style="margin-top:12px"><button class="btn" id="s_save">Salvar</button><button class="btn alt" onclick="closeModal()">Cancelar</button>${novo?'':'<button class="btn danger" id="s_del">Excluir</button>'}</div>`);
-  $('#s_pac').onchange=()=>{ const p=pac(val('s_pac')); $('#s_valor').value=p.valor||''; $('#s_moeda').value=p.moeda||'BRL'; conv(); };
+  const avOn=()=>{ const b=$('#s_avBox'); if(b) b.classList.toggle('hidden', val('s_pac')!=='__avulso'); };
+  if(novo && !pacId && !D.pacientes.length) $('#s_pac').value='__avulso';
+  if(novo && pacId) $('#s_pac').value=pacId;
+  avOn();
+  $('#s_pac').onchange=()=>{ avOn(); if(val('s_pac')==='__avulso') return; const p=pac(val('s_pac')); $('#s_valor').value=p.valor||''; $('#s_moeda').value=p.moeda||'BRL'; conv(); };
   const conv=async()=>{ const m=val('s_moeda'), v=num(val('s_valor')); if(m==='BRL'||!v){ $('#s_conv').textContent=''; return; } const r=await rate(m,val('s_dataPg')||today()); $('#s_conv').textContent=r?`${cur(v,m)} = ${brl(v*r.taxa)} (cotação ${brDate(r.data)}, ${r.fonte})`:'Sem internet para buscar a cotação; o valor em reais será calculado depois.'; };
   ['s_valor','s_moeda','s_dataPg'].forEach(i=>$('#'+i).onchange=conv); conv();
   $('#s_pago').onchange=()=>{ if($('#s_pago').checked && !val('s_dataPg')){ $('#s_dataPg').value=today(); conv(); } };
   $('#s_save').onclick=async()=>{
+    if(val('s_pac')==='__avulso'){ const nm=String(val('s_avNome')||'').trim(); if(!nm) return toast('Digite o nome da pessoa.');
+      const np={id:uid(),nome:nm,whats:val('s_avWhats'),status:'avulso',moeda:val('s_moeda')||'BRL',valor:val('s_valor'),frequencia:'Avulso',plataforma:'Google Meet',criado:today(),anam:{obs:'Sessão avulsa / triagem.'}};
+      D.pacientes.push(np); $('#s_pac').insertAdjacentHTML('beforeend',`<option value="${np.id}"></option>`); $('#s_pac').value=np.id; }
     const base={pacienteId:val('s_pac'),hora:val('s_hora'),dur:val('s_dur'),status:val('s_status'),link:val('s_link'),notas:val('s_notas'),valor:val('s_valor'),moeda:val('s_moeda'),pago:val('s_pago'),dataPg:val('s_dataPg'),forma:val('s_forma'),recibo:val('s_recibo')};
     base.plataforma=pac(base.pacienteId).plataforma;
     if(base.pago){ const r=await rate(base.moeda, base.dataPg||val('s_data')); base.valorBRL=r? num(base.valor)*r.taxa : (base.moeda==='BRL'?num(base.valor):0); base.taxa=r?r.taxa:null;
@@ -387,3 +394,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch
 applyLogo(); lockIfNeeded(); render();
 if(typeof SYNC!=='undefined' && SYNC.on() && SYNC.hasPass()) runSync();
 window.addEventListener('focus',()=>{ if(SYNC.on()&&SYNC.hasPass()) runSync(); });
+
+/* ---------- Olho para mostrar/ocultar PIN e senhas (v1.3) ---------- */
+function addEyes(){ document.querySelectorAll('input[type=password]:not([data-eye])').forEach(i=>{ i.dataset.eye='1'; const w=document.createElement('span'); w.className='pwwrap'; i.parentNode.insertBefore(w,i); w.appendChild(i); const b=document.createElement('button'); b.type='button'; b.className='eye'; b.textContent='👁'; b.title='Mostrar ou ocultar'; b.onclick=()=>{ const show=i.type==='password'; i.type=show?'text':'password'; b.textContent=show?'🙈':'👁'; i.focus(); }; w.appendChild(b); }); }
+new MutationObserver(addEyes).observe(document.body,{childList:true,subtree:true}); addEyes();
